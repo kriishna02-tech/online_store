@@ -67,9 +67,6 @@ export default function Login() {
           Sign up
         </Link>
       </p>
-      <p className="text-xs text-ink/30 mt-4">
-        Admin demo login: admin@store.local / Admin@123
-      </p>
     </div>
   );
 }

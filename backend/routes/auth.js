@@ -69,4 +69,41 @@ router.get("/me", requireAuth, (req, res) => {
   res.json({ user: publicUser(user) });
 });
 
+// Update own profile (name, phone, address)
+router.put("/me", requireAuth, (req, res) => {
+  const { name, phone, address } = req.body;
+  const users = readTable("users");
+  const idx = users.findIndex((u) => u.id === req.user.id);
+  if (idx === -1) return res.status(404).json({ error: "User not found." });
+
+  if (name) users[idx].name = name;
+  if (phone !== undefined) users[idx].phone = phone;
+  if (address !== undefined) users[idx].address = address;
+  writeTable("users", users);
+  res.json({ user: publicUser(users[idx]) });
+});
+
+// Change password (requires current password)
+router.put("/change-password", requireAuth, (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ error: "Current and new password are required." });
+  }
+  if (newPassword.length < 6) {
+    return res.status(400).json({ error: "New password must be at least 6 characters." });
+  }
+
+  const users = readTable("users");
+  const idx = users.findIndex((u) => u.id === req.user.id);
+  if (idx === -1) return res.status(404).json({ error: "User not found." });
+
+  if (!bcrypt.compareSync(currentPassword, users[idx].passwordHash)) {
+    return res.status(401).json({ error: "Current password is incorrect." });
+  }
+
+  users[idx].passwordHash = bcrypt.hashSync(newPassword, 10);
+  writeTable("users", users);
+  res.json({ success: true });
+});
+
 module.exports = router;

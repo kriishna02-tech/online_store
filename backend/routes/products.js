@@ -33,11 +33,12 @@ router.get("/:id", (req, res) => {
 
 // Admin: create product
 router.post("/", requireAuth, requireAdmin, (req, res) => {
-  const { name, description, price, mrp, category, sizes, colors, image, stock, tags } = req.body;
+  const { name, description, price, mrp, category, sizes, colors, image, images, stock, tags } = req.body;
   if (!name || !price || !category) {
     return res.status(400).json({ error: "Name, price and category are required." });
   }
   const products = readTable("products");
+  const imageList = images && images.length ? images : image ? [image] : [];
   const product = {
     id: nextId(products),
     name,
@@ -47,7 +48,8 @@ router.post("/", requireAuth, requireAdmin, (req, res) => {
     category,
     sizes: sizes || [],
     colors: colors || [],
-    image: image || "",
+    images: imageList,
+    image: imageList[0] || "",
     stock: stock != null ? Number(stock) : 0,
     tags: tags || [],
     createdAt: new Date().toISOString(),
@@ -63,7 +65,11 @@ router.put("/:id", requireAuth, requireAdmin, (req, res) => {
   const idx = products.findIndex((p) => p.id === Number(req.params.id));
   if (idx === -1) return res.status(404).json({ error: "Product not found." });
 
-  products[idx] = { ...products[idx], ...req.body, id: products[idx].id };
+  const updates = { ...req.body };
+  if (updates.images && updates.images.length) {
+    updates.image = updates.images[0];
+  }
+  products[idx] = { ...products[idx], ...updates, id: products[idx].id };
   writeTable("products", products);
   res.json({ product: products[idx] });
 });

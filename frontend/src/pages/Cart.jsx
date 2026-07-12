@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
+import { imageUrl } from "../api/client";
 
 export default function Cart() {
   const { items, updateQuantity, removeItem, subtotal } = useCart();
@@ -28,7 +29,7 @@ export default function Cart() {
       <div className="divide-y divide-ink/10 border-y border-ink/10">
         {items.map((item) => (
           <div key={`${item.productId}-${item.size}-${item.color}`} className="flex gap-4 py-5">
-            <img src={item.image} alt={item.name} className="w-20 h-24 object-cover bg-stone/30" />
+            <img src={imageUrl(item.image)} alt={item.name} className="w-20 h-24 object-cover bg-stone/30" />
             <div className="flex-1">
               <p className="font-medium text-sm">{item.name}</p>
               <p className="text-xs text-ink/50 mt-1">

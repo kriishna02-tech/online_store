@@ -1,4 +1,14 @@
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000/api";
+const API_ORIGIN = API_URL.replace(/\/api\/?$/, "");
+
+// Resolves a product image path to a full URL. Handles both:
+// - full external URLs (https://...) stored as-is
+// - relative paths returned by our own upload endpoint (/uploads/xyz.jpg)
+export function imageUrl(pathOrUrl) {
+  if (!pathOrUrl) return "";
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
+  return `${API_ORIGIN}${pathOrUrl}`;
+}
 
 async function request(path, { method = "GET", body, token } = {}) {
   const headers = { "Content-Type": "application/json" };
@@ -22,6 +32,9 @@ export const api = {
   register: (payload) => request("/auth/register", { method: "POST", body: payload }),
   login: (payload) => request("/auth/login", { method: "POST", body: payload }),
   me: (token) => request("/auth/me", { token }),
+  updateProfile: (payload, token) => request("/auth/me", { method: "PUT", body: payload, token }),
+  changePassword: (payload, token) =>
+    request("/auth/change-password", { method: "PUT", body: payload, token }),
 
   // products
   getProducts: (params = {}) => {
@@ -39,4 +52,26 @@ export const api = {
   getAllOrders: (token) => request("/orders", { token }),
   updateOrderStatus: (id, status, token) =>
     request(`/orders/${id}/status`, { method: "PUT", body: { status }, token }),
+
+  // uploads
+  uploadImage: async (file, token) => {
+    const formData = new FormData();
+    formData.append("image", file);
+    const res = await fetch(`${API_URL}/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Image upload failed.");
+    return data;
+  },
+
+  // wishlist
+  getWishlist: (token) => request("/wishlist", { token }),
+  addToWishlist: (productId, token) => request(`/wishlist/${productId}`, { method: "POST", token }),
+  removeFromWishlist: (productId, token) => request(`/wishlist/${productId}`, { method: "DELETE", token }),
+
+  // admin
+  getAdminStats: (token) => request("/admin/stats", { token }),
 };

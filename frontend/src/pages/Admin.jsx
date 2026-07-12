@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { api } from "../api/client";
+import { api, imageUrl } from "../api/client";
+import OrderTracker from "../components/OrderTracker";
 
 const EMPTY_PRODUCT = {
   name: "",
@@ -10,7 +11,7 @@ const EMPTY_PRODUCT = {
   category: "Men",
   sizes: "S,M,L,XL",
   colors: "Black",
-  image: "",
+  images: [],
   stock: "",
 };
 
@@ -18,13 +19,13 @@ const ORDER_STATUSES = ["placed", "confirmed", "shipped", "delivered", "cancelle
 
 export default function Admin() {
   const { token } = useAuth();
-  const [tab, setTab] = useState("orders");
+  const [tab, setTab] = useState("overview");
 
   return (
     <div className="max-w-6xl mx-auto px-4 md:px-8 py-10">
       <h1 className="font-display text-2xl mb-6">Admin dashboard</h1>
       <div className="flex gap-2 border-b border-ink/10 mb-8">
-        {["orders", "products"].map((t) => (
+        {["overview", "orders", "products"].map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -36,7 +37,84 @@ export default function Admin() {
           </button>
         ))}
       </div>
-      {tab === "orders" ? <OrdersPanel token={token} /> : <ProductsPanel token={token} />}
+      {tab === "overview" && <OverviewPanel token={token} />}
+      {tab === "orders" && <OrdersPanel token={token} />}
+      {tab === "products" && <ProductsPanel token={token} />}
+    </div>
+  );
+}
+
+function OverviewPanel({ token }) {
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    api.getAdminStats(token).then(setStats);
+  }, [token]);
+
+  if (!stats) return <p className="text-ink/40">Loading overview...</p>;
+
+  return (
+    <div className="space-y-8">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <StatCard label="Total revenue" value={`₹${stats.totalRevenue}`} />
+        <StatCard label="Total orders" value={stats.totalOrders} />
+        <StatCard label="Products listed" value={stats.totalProducts} />
+        <StatCard label="Low stock items" value={stats.lowStock.length} accent={stats.lowStock.length > 0} />
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-8">
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-ink/60 mb-3">Orders by status</h2>
+          <div className="space-y-2">
+            {ORDER_STATUSES.map((s) => (
+              <div key={s} className="flex justify-between text-sm border-b border-ink/5 pb-2">
+                <span className="capitalize text-ink/70">{s}</span>
+                <span className="font-medium">{stats.ordersByStatus[s] || 0}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-ink/60 mb-3">Low stock alerts</h2>
+          {stats.lowStock.length === 0 ? (
+            <p className="text-sm text-ink/40">All products are well stocked.</p>
+          ) : (
+            <div className="space-y-2">
+              {stats.lowStock.map((p) => (
+                <div key={p.id} className="flex items-center gap-3 text-sm border-b border-ink/5 pb-2">
+                  <img src={imageUrl(p.image)} alt={p.name} className="w-8 h-10 object-cover bg-stone/30" />
+                  <span className="flex-1 text-ink/70">{p.name}</span>
+                  <span className={`font-medium ${p.stock === 0 ? "text-wine" : "text-brass"}`}>
+                    {p.stock} left
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div>
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-ink/60 mb-3">Recent orders</h2>
+        <div className="space-y-2">
+          {stats.recentOrders.map((o) => (
+            <div key={o.id} className="flex justify-between text-sm border-b border-ink/5 pb-2">
+              <span className="text-ink/70">#{o.id} · {o.customerName}</span>
+              <span className="font-medium">₹{o.total} · {o.status}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StatCard({ label, value, accent }) {
+  return (
+    <div className="border border-ink/10 p-4">
+      <p className="text-xs uppercase tracking-wider text-ink/40">{label}</p>
+      <p className={`font-display text-2xl mt-1 ${accent ? "text-wine" : "text-ink"}`}>{value}</p>
     </div>
   );
 }
@@ -88,6 +166,9 @@ function OrdersPanel({ token }) {
               </select>
             </div>
           </div>
+          <div className="mt-4">
+            <OrderTracker status={order.status} />
+          </div>
           <div className="mt-3 text-xs text-ink/50">
             {order.items.map((i) => `${i.name} (${i.size || "-"}, x${i.quantity})`).join(" · ")}
           </div>
@@ -103,6 +184,7 @@ function ProductsPanel({ token }) {
   const [form, setForm] = useState(EMPTY_PRODUCT);
   const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState("");
+  const [uploading, setUploading] = useState(false);
 
   function load() {
     api.getProducts().then((d) => setProducts(d.products)).finally(() => setLoading(false));
@@ -112,6 +194,30 @@ function ProductsPanel({ token }) {
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }));
+  }
+
+  async function handleImagesChange(e) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setError("");
+    setUploading(true);
+    try {
+      const uploaded = [];
+      for (const file of files) {
+        const { url } = await api.uploadImage(file, token);
+        uploaded.push(url);
+      }
+      setForm((f) => ({ ...f, images: [...f.images, ...uploaded] }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  }
+
+  function removeImage(idx) {
+    setForm((f) => ({ ...f, images: f.images.filter((_, i) => i !== idx) }));
   }
 
   function startEdit(p) {
@@ -124,7 +230,7 @@ function ProductsPanel({ token }) {
       category: p.category,
       sizes: (p.sizes || []).join(","),
       colors: (p.colors || []).join(","),
-      image: p.image,
+      images: p.images?.length ? p.images : p.image ? [p.image] : [],
       stock: p.stock,
     });
   }
@@ -137,6 +243,10 @@ function ProductsPanel({ token }) {
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
+    if (form.images.length === 0) {
+      setError("Please upload at least one product photo.");
+      return;
+    }
     const payload = {
       ...form,
       price: Number(form.price),
@@ -218,12 +328,40 @@ function ProductsPanel({ token }) {
           onChange={(e) => update("colors", e.target.value)}
           className="w-full border border-ink/20 px-3 py-2 text-sm"
         />
-        <input
-          placeholder="Image URL"
-          value={form.image}
-          onChange={(e) => update("image", e.target.value)}
-          className="w-full border border-ink/20 px-3 py-2 text-sm"
-        />
+        <div>
+          <label className="text-xs uppercase tracking-wider text-ink/50 block mb-1">
+            Product photos ({form.images.length})
+          </label>
+          {form.images.length > 0 && (
+            <div className="flex gap-2 flex-wrap mb-2">
+              {form.images.map((img, i) => (
+                <div key={i} className="relative">
+                  <img
+                    src={imageUrl(img)}
+                    alt="Preview"
+                    className="w-16 h-20 object-cover bg-stone/30 border border-ink/10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeImage(i)}
+                    className="absolute -top-1 -right-1 bg-wine text-paper text-xs w-4 h-4 rounded-full flex items-center justify-center"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <input
+            type="file"
+            multiple
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            onChange={handleImagesChange}
+            className="w-full border border-ink/20 px-3 py-2 text-xs file:mr-3 file:py-1 file:px-2 file:border-0 file:bg-ink file:text-paper file:text-xs"
+          />
+          <p className="text-[10px] text-ink/40 mt-1">First photo is used as the main thumbnail. Select multiple to add a gallery.</p>
+          {uploading && <p className="text-xs text-olive mt-1">Uploading photos...</p>}
+        </div>
         <input
           placeholder="Stock"
           type="number"
@@ -233,7 +371,11 @@ function ProductsPanel({ token }) {
         />
         {error && <p className="text-wine text-xs">{error}</p>}
         <div className="flex gap-2">
-          <button type="submit" className="flex-1 bg-ink text-paper py-2 text-sm uppercase tracking-wider">
+          <button
+            type="submit"
+            disabled={uploading}
+            className="flex-1 bg-ink text-paper py-2 text-sm uppercase tracking-wider disabled:opacity-50"
+          >
             {editingId ? "Save" : "Add"}
           </button>
           {editingId && (
@@ -250,11 +392,12 @@ function ProductsPanel({ token }) {
         ) : (
           products.map((p) => (
             <div key={p.id} className="flex items-center gap-4 border border-ink/10 p-3">
-              <img src={p.image} alt={p.name} className="w-14 h-16 object-cover bg-stone/30" />
+              <img src={imageUrl(p.image)} alt={p.name} className="w-14 h-16 object-cover bg-stone/30" />
               <div className="flex-1">
                 <p className="text-sm font-medium">{p.name}</p>
                 <p className="text-xs text-ink/50">
                   ₹{p.price} · {p.category} · Stock: {p.stock}
+                  {p.stock <= 5 && <span className="text-wine"> · Low stock</span>}
                 </p>
               </div>
               <button onClick={() => startEdit(p)} className="text-xs text-olive hover:underline">

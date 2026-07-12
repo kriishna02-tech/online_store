@@ -50,6 +50,13 @@ export function AuthProvider({ children }) {
     return u;
   }
 
+  async function refreshUser() {
+    if (!token) return;
+    const { user: freshUser } = await api.me(token);
+    setUser(freshUser);
+    localStorage.setItem("vx_user", JSON.stringify(freshUser));
+  }
+
   function logout() {
     setToken(null);
     setUser(null);
@@ -58,7 +65,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ token, user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ token, user, loading, login, register, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

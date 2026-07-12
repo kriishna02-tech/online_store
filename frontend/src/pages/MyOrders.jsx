@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { api } from "../api/client";
+import { api, imageUrl } from "../api/client";
+import OrderTracker from "../components/OrderTracker";
 
 const STATUS_STYLES = {
   placed: "bg-stone/50 text-ink/70",
@@ -40,10 +41,13 @@ export default function MyOrders() {
                 {order.status}
               </span>
             </div>
+            <div className="mt-4">
+              <OrderTracker status={order.status} />
+            </div>
             <div className="divide-y divide-ink/10 mt-4">
               {order.items.map((item, i) => (
                 <div key={i} className="flex gap-3 py-3">
-                  <img src={item.image} alt={item.name} className="w-14 h-16 object-cover bg-stone/30" />
+                  <img src={imageUrl(item.image)} alt={item.name} className="w-14 h-16 object-cover bg-stone/30" />
                   <div className="flex-1">
                     <p className="text-sm">{item.name}</p>
                     <p className="text-xs text-ink/50">

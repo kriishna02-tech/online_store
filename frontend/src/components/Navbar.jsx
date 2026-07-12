@@ -55,6 +55,12 @@ export default function Navbar() {
               )}
             </Link>
 
+            {user && user.role !== "admin" && (
+              <Link to="/wishlist" className="text-ink/80 hover:text-ink hidden sm:inline">
+                Wishlist
+              </Link>
+            )}
+
             {user ? (
               <div className="flex items-center gap-3">
                 {user.role === "admin" ? (
@@ -62,9 +68,14 @@ export default function Navbar() {
                     Admin
                   </Link>
                 ) : (
-                  <Link to="/orders" className="text-ink/80 hover:text-ink">
-                    Orders
-                  </Link>
+                  <>
+                    <Link to="/orders" className="text-ink/80 hover:text-ink">
+                      Orders
+                    </Link>
+                    <Link to="/account" className="text-ink/80 hover:text-ink hidden sm:inline">
+                      Account
+                    </Link>
+                  </>
                 )}
                 <button onClick={logout} className="text-ink/50 hover:text-ink">
                   Log out

@@ -105,7 +105,7 @@ function seedProducts() {
       stock: 38,
       tags: ["pants", "new"],
     },
-  ].map((p) => ({ id: 0, createdAt: new Date().toISOString(), ...p }));
+  ].map((p) => ({ id: 0, images: [p.image], createdAt: new Date().toISOString(), ...p }));
 
   let rows = [];
   for (const p of products) {
